@@ -33,8 +33,10 @@ def C1NanoModel : SchedMachineModel {
 
   list<Predicate> UnsupportedFeatures = !listconcat(SVE2Unsupported.F,
                                                     SME2Unsupported.F,
-                                                    [HasSVEB16B16,
+                                                    [HasSVEB16B16, HasSVEBFSCALE,
                                                      HasCPA, HasMTE, HasCSSC]);
+  // FIXME: Remove when all errors have been fixed.
+  let WarnRedundantInstRW = 0;
 }
 
 

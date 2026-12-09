@@ -549,8 +549,8 @@ class TileUsingForOp(TileUsingForOp):
         loop_types: Union[Type, List[Type]],
         target: Union[Operation, Value],
         *,
-        sizes: MixedValues = None,
-        interchange: MixedValues = None,
+        sizes: MixedValues | DynamicIndexList | None = None,
+        interchange: MixedValues | None = None,
         loc=None,
         ip=None,
     ):
@@ -561,8 +561,8 @@ class TileUsingForOp(TileUsingForOp):
         self,
         target: Union[Operation, Value, OpView],
         *,
-        sizes: MixedValues = None,
-        interchange: MixedValues = None,
+        sizes: MixedValues | DynamicIndexList | None = None,
+        interchange: MixedValues | None = None,
         loc=None,
         ip=None,
     ):
@@ -573,8 +573,8 @@ class TileUsingForOp(TileUsingForOp):
         loop_types_or_target: Union[Type, List[Type], Operation, Value],
         target_or_none: Optional[Union[Operation, Value, OpView]] = None,
         *,
-        sizes: MixedValues = None,
-        interchange: MixedValues = None,
+        sizes: MixedValues | DynamicIndexList | None = None,
+        interchange: MixedValues | None = None,
         loc=None,
         ip=None,
     ):
@@ -610,11 +610,28 @@ class TileUsingForOp(TileUsingForOp):
             if packed_tile_sizes is not None
             else sum(v if v == 0 else 1 for v in static_sizes)
         )
-        (
-            dynamic_interchange,
-            packed_interchange,
-            static_interchange,
-        ) = _dispatch_mixed_values(interchange)
+        dynamic_interchange = []
+        packed_interchange = None
+        static_interchange = []
+        if isinstance(interchange, (Operation, Value, OpView)):
+            (
+                dynamic_interchange,
+                packed_interchange,
+                static_interchange,
+            ) = _dispatch_mixed_values(interchange)
+        elif (
+            isinstance(interchange, Sequence)
+            and not isinstance(interchange, (str, bytes))
+        ) or isinstance(interchange, (ArrayAttr, DenseI64ArrayAttr)):
+            (
+                dynamic_interchange,
+                static_interchange,
+                _,
+            ) = _dispatch_dynamic_index_list(interchange)
+        elif interchange is not None:
+            raise ValueError(
+                f"expected {interchange=} to be an MLIR object or sequence of mixed values"
+            )
 
         if isinstance(loop_types_or_target, (Operation, Value, OpView)):
             loop_types = [transform.AnyOpType.get()] * num_loops
@@ -658,7 +675,7 @@ class TileUsingForallOp(TileUsingForallOp):
         target: Union[Operation, Value, OpView],
         *,
         num_threads: Optional[MixedValues] = None,
-        tile_sizes: MixedValues = None,
+        tile_sizes: Optional[Union[MixedValues, DynamicIndexList]] = None,
         mapping=None,
         loc=None,
         ip=None,
@@ -671,7 +688,7 @@ class TileUsingForallOp(TileUsingForallOp):
         target: Union[Operation, Value, OpView],
         *,
         num_threads: Optional[MixedValues] = None,
-        tile_sizes: MixedValues = None,
+        tile_sizes: Optional[Union[MixedValues, DynamicIndexList]] = None,
         mapping=None,
         loc=None,
         ip=None,
@@ -687,7 +704,7 @@ class TileUsingForallOp(TileUsingForallOp):
         target_or_none: Optional[Union[Operation, Value, OpView]] = None,
         *,
         num_threads: MixedValues = None,
-        tile_sizes: MixedValues = None,
+        tile_sizes: Optional[Union[MixedValues, DynamicIndexList]] = None,
         mapping=None,
         loc=None,
         ip=None,
@@ -717,11 +734,23 @@ class TileUsingForallOp(TileUsingForallOp):
         ) = _dispatch_mixed_values(num_threads)
 
         # Unpack mixed tile_sizes.
-        (
-            dynamic_tile_sizes,
-            packed_tile_sizes,
-            tile_sizes_attr,
-        ) = _dispatch_mixed_values(tile_sizes)
+        packed_tile_sizes = None
+        if not isinstance(tile_sizes, (Operation, Value, OpView)) and any(
+            isinstance(v, Sequence) and not isinstance(v, (str, bytes, ArrayAttr))
+            for v in (tile_sizes or [])
+        ):
+            (
+                dynamic_tile_sizes,
+                tile_sizes_attr,
+                scalable_sizes,
+            ) = _dispatch_dynamic_index_list(tile_sizes)
+        else:
+            (
+                dynamic_tile_sizes,
+                packed_tile_sizes,
+                tile_sizes_attr,
+            ) = _dispatch_mixed_values(tile_sizes)
+            scalable_sizes = []
 
         super().__init__(
             loops_type,
@@ -730,6 +759,7 @@ class TileUsingForallOp(TileUsingForallOp):
             tile_sizes=dynamic_tile_sizes,
             packed_tile_sizes=packed_tile_sizes,
             static_tile_sizes=tile_sizes_attr,
+            scalable_sizes=scalable_sizes,
             num_threads=dynamic_num_threads,
             packed_num_threads=packed_num_threads,
             static_num_threads=num_threads_attr,

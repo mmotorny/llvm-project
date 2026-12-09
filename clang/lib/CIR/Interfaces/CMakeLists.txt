@@ -8,14 +8,15 @@ add_clang_library(MLIRCIRInterfaces
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Interfaces
 
   DEPENDS
-  MLIRCIRASTAttrInterfacesIncGen
   MLIRCIREnumsGen
-  MLIRCIRTypeInterfacesIncGen
-  MLIRCIRLoopOpInterfaceIncGen
+  MLIRCIRASTAttrInterfacesIncGen
   MLIRCIROpInterfacesIncGen
+  MLIRCIRLoopOpInterfaceIncGen
+  MLIRCIRTypeInterfacesIncGen
+  mlir-headers
 
   LINK_LIBS
-  ${dialect_libs}
   MLIRIR
+  MLIRPtrMemorySpaceInterfaces
   MLIRSupport
  )
